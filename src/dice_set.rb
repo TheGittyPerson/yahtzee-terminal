@@ -51,12 +51,16 @@ class DiceSet
   def roll
     if @roles_left.zero?
       @yahtzee.add_message "No more roles!"
+      @yahtzee.add_message "Use arrow keys to select a combo and Enter."
       return
     end
     return if @dice.map(&:kept?).all?
     @turn_started = true
     @dice.each(&:roll)
     @roles_left -= 1
+    if @roles_left.zero?
+      @yahtzee.add_message "Use arrow keys to select a combo and Enter."
+    end
   end
 
   def turn_started?

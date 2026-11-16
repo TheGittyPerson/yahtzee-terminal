@@ -158,8 +158,6 @@ class ScoreSheet
     )
     update_score(selected_field, score_earned)
 
-    @yahtzee.add_message "Use arrow keys to select a field and Enter."
-
     @yahtzee.finish_game if all_fields_filled?(1) && all_fields_filled?(2)
   end
 
