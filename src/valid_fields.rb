@@ -5,6 +5,8 @@ VALID_FIELDS = %i[aces twos threes fours fives sixes three_of_a_kind
                   yahtzee chance upper_bonus upper_total lower_total
                   yahtzee_bonus grand_total].freeze
 UPPER_FIELDS = %i[aces twos threes fours fives sixes].freeze
+UPPER_FIELDS_WITH_BONUS = %i[aces twos threes fours fives sixes
+                             upper_bonus].freeze
 LOWER_FIELDS = %i[three_of_a_kind four_of_a_kind full_house small_straight
                   large_straight yahtzee chance].freeze
 

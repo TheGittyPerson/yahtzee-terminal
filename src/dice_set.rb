@@ -10,19 +10,19 @@ using Rainbow
 # Controls the dice and their rolls.
 # Keeps track of how many rolls are left in a turn.
 class DiceSet
-  attr_reader :dice, :roles_left
+  attr_reader :dice_set, :roles_left
 
   # @param [Yahtzee]
   def initialize(yahtzee)
     @yahtzee = yahtzee
-    @dice = Array.new(5) { Die.new(@yahtzee) }
+    @dice_set = Array.new(5) { Die.new(@yahtzee) }
     @roles_left = 3
     @turn_started = false
   end
 
   # Unkeep and reset each die to +nil+.
   def reset
-    @dice.each(&:reset)
+    @dice_set.each(&:reset)
     @roles_left = 3
     @turn_started = false
   end
@@ -35,7 +35,7 @@ class DiceSet
   # @return [String]
   def to_s
     Array.new(5, "").each.map.with_index do |line, index|
-      @dice.each do |die|
+      @dice_set.each do |die|
         line += "#{die.to_s.lines[index].chomp} "
       end
       line.strip + roles_left_indicator.lines[index].chomp
@@ -45,7 +45,7 @@ class DiceSet
   # Array of die numbers.
   # @return [Array<Integer>]
   def die_nums
-    @dice.map(&:num)
+    @dice_set.map(&:num)
   end
 
   def roll
@@ -54,9 +54,9 @@ class DiceSet
       @yahtzee.add_message "Use arrow keys to select a combo and Enter."
       return
     end
-    return if @dice.map(&:kept?).all?
+    return if @dice_set.map(&:kept?).all?
     @turn_started = true
-    @dice.each(&:roll)
+    @dice_set.each(&:roll)
     @roles_left -= 1
     if @roles_left.zero?
       @yahtzee.add_message "Use arrow keys to select a combo and Enter."
@@ -78,7 +78,7 @@ class DiceSet
   # started yet.
   # @param field [Symbol]
   # @return [Integer]
-  def score_for_combo(field)
+  def score_for(field)
     check_field field
     combos[field]
   end

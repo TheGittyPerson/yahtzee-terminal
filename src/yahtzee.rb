@@ -10,11 +10,11 @@ using Rainbow
 
 # Main class for the Yahtzee game.
 class Yahtzee
-  attr_accessor :dice, :sheet
+  attr_accessor :dice_set, :sheet
   attr_writer :started
 
   def initialize
-    @dice = DiceSet.new(self)
+    @dice_set = DiceSet.new(self)
     @sheet = ScoreSheet.new(self)
     @messages = []
   end
@@ -31,7 +31,7 @@ class Yahtzee
           ""
         end
 
-        next unless @dice.turn_started?
+        next unless @dice_set.turn_started?
 
         case next_chars
         when "[A"
@@ -47,11 +47,11 @@ class Yahtzee
       else
         case char&.downcase
         when " "
-          @dice.roll
+          @dice_set.roll
         when "1", "2", "3", "4", "5"
-          @dice.dice[char.to_i - 1].toggle_keep
+          @dice_set.dice_set[char.to_i - 1].toggle_keep
         when "\r"
-          next unless @dice.turn_started?
+          next unless @dice_set.turn_started?
           @sheet.enter_combo
           redraw_screen
           @sheet.next_player
@@ -87,7 +87,7 @@ class Yahtzee
   end
 
   def turn_started?
-    @dice.turn_started?
+    @dice_set.turn_started?
   end
 
   # @param message [Object] Argument is converted to string.
@@ -96,11 +96,12 @@ class Yahtzee
   end
 
   # Basically draws a "frame".
+  # @todo Add option to not clear messages
   def redraw_screen
     $stdout.clear_screen
     puts header
     puts @sheet
-    puts @dice
+    puts @dice_set
     puts
     puts @messages.join("\n")
     @messages.clear
@@ -109,7 +110,7 @@ class Yahtzee
   # Resets sheet and dice, and adds a message for the current player.
   def new_game
     @sheet.reset
-    @dice.reset
+    @dice_set.reset
     add_message(
       "Player #{@sheet.current_player}'s".color(@sheet.current_player_color) +
       " turn!"

@@ -16,7 +16,7 @@ class ScoreSheet
     upper_bonus: "b", upper_total: "t", lower_total: "T", yahtzee_bonus: "B-",
     grand_total: "g-"
   }.freeze
-  GRID_COMBO_NAMES = [ # For navigating the sheet
+  GRID_ARRANGEMENT = [ # For navigating the sheet
     %i[aces three_of_a_kind],
     %i[twos four_of_a_kind],
     %i[threes full_house],
@@ -63,7 +63,7 @@ class ScoreSheet
   # @param [Yahtzee]
   def initialize(yahtzee)
     @yahtzee = yahtzee
-    @dice = yahtzee.dice # @type [DiceSet]
+    @dice_set = yahtzee.dice_set # @type [DiceSet]
 
     @scores = STARTING_SCORES.dup
     @starting_player = 1
@@ -102,23 +102,37 @@ class ScoreSheet
     SHEET
   end
 
+  # +:up+ and +:down+ will check fields above or below and wraps if no unfilled
+  # fields in that direction.
+  # +:left+ and +:right+ will traverse the grid like how text wraps on a
+  # screen, left/right, then up/down.
   def move_selection(direction)
-    dx, dy = case direction
-             when :up then [0, -1]
-             when :down then [0, 1]
-             when :left then [-1, 0]
-             when :right then [1, 0]
-             else
-               raise ArgumentError,
-                     "Invalid direction: #{direction.inspect}"
-             end
+    candidates = case direction
+                 when :down
+                   (1..rows).map { |i| [selected_x, (selected_y + i) % rows] }
+                 when :up
+                   (1..rows).map { |i| [selected_x, (selected_y - i) % rows] }
+                 when :right
+                   reading_order = (0...rows).to_a.product((0...cols).to_a)
+                                   .map { |y, x| [x, y] }
+                   current_idx = reading_order.index([selected_x, selected_y])
+                   reading_order.rotate(current_idx + 1)
+                 when :left
+                   reading_order = (0...rows).to_a.product((0...cols).to_a)
+                                   .map { |y, x| [x, y] }
+                   current_idx = reading_order.index([selected_x, selected_y])
+                   reading_order.rotate(current_idx || 0).reverse
+                 else #         For the type checker ⬆
+                   raise ArgumentError,
+                         "Invalid direction: #{direction.inspect}"
+                 end
 
-    loop do
-      self.selected_x = (selected_x + dx) % cols
-      self.selected_y = (selected_y + dy) % rows
+    dest_x, dest_y = candidates.find { |x, y| field_avail_at_pos?(x, y) }
+    return unless dest_x && dest_y
 
-      break if selected_field && player_score(selected_field).nil?
-    end
+    self.selected_x = dest_x
+    self.selected_y = dest_y
+    p dest_x, dest_y
   end
 
   # Get score for specified player, defaults to current player.
@@ -130,6 +144,21 @@ class ScoreSheet
       raise ArgumentError, "Invalid field: #{field.inspect}"
     end
     @scores[player_num][field]
+  end
+
+  # Whether the field at the given coordinates are unfilled for the given
+  # player and available to select. Returns false for out-of-range coords.
+  # @param x [Integer]
+  # @param y [Integer]
+  # @param player [Integer]
+  def field_avail_at_pos?(x = selected_x, y = selected_y,
+                          player = @current_player)
+    unless (1..2).include?(player)
+      raise ArgumentError, "Invalid player number: #{player.inspect}"
+    end
+
+    field_name = GRID_ARRANGEMENT[y][x]
+    field_name && @scores[player][field_name].nil?
   end
 
   # Set a score for the specified player, defaults to current player.
@@ -151,7 +180,7 @@ class ScoreSheet
   # array saying so (this shouldn't happen though, since the navigation system
   # should skip filled fields, but just in case).
   def enter_combo
-    score_earned = @dice.score_for_combo(selected_field)
+    score_earned = @dice_set.score_for(selected_field)
     @yahtzee.add_message(
       "Player #{@current_player} played #{selected_field.to_s.upcase.bold} " \
       "for #{score_earned.to_s.bold} points."
@@ -163,7 +192,7 @@ class ScoreSheet
 
   def next_player
     @current_player = @current_player == 1 ? 2 : 1
-    @dice.reset
+    @dice_set.reset
 
     @yahtzee.add_message(
       "Player #{@current_player}'s".color(current_player_color) + " turn!"
@@ -181,7 +210,7 @@ class ScoreSheet
     all_coords = (0...rows).to_a.product((0...cols).to_a)
 
     found = (neighbors + all_coords).find do |y, x|
-      combo = GRID_COMBO_NAMES[y][x]
+      combo = GRID_ARRANGEMENT[y][x]
       combo && player_score(combo).nil?
     end
 
@@ -242,11 +271,12 @@ class ScoreSheet
 
   # A string of the scoresheet with all possible scores filled in for the
   # current player.
+  # @todo Show upper bonus possible score. also yahtzee bonus
   # @return [String]
   def fill_possible_scores(temp_sheet)
     if @yahtzee.turn_started?
       bonuses = { upper_bonus: upper_bonus, yahtzee_bonus: yahtzee_bonus }
-      @dice.combos.merge(bonuses).each_pair do |key, value|
+      @dice_set.combos.merge(bonuses).each_pair do |key, value|
         temp_sheet = fill_possible(temp_sheet, @current_player, key, value)
       end
     end
@@ -293,19 +323,21 @@ class ScoreSheet
   # ========================================================================
   # ========================================================================
 
+  # Number of rows (= max y pos + 1).
   # @return [Integer]
   def rows
-    GRID_COMBO_NAMES.size
+    GRID_ARRANGEMENT.size
   end
 
+  # Number of columns (= max x pos + 1).
   # @return [Integer]
   def cols
-    GRID_COMBO_NAMES.first.size
+    GRID_ARRANGEMENT.first.size
   end
 
   # @return [Symbol]
   def selected_field
-    GRID_COMBO_NAMES[selected_y][selected_x]
+    GRID_ARRANGEMENT[selected_y][selected_x]
   end
 
   # @return [Integer]
@@ -334,22 +366,25 @@ class ScoreSheet
     @selected_section_pos[1] = val
   end
 
+  # @param player_num [Integer]
   # @return [Integer]
-  def upper_bonus
-    if @scores[@current_player].values_at(*UPPER_FIELDS).compact.sum >= 63
+  def upper_bonus(player_num = @current_player)
+    if @scores[player_num].values_at(*UPPER_FIELDS).compact.sum >= 63
       35
     else
       0
     end
   end
 
-  # Returns 100 more than the current score unless the current player has not
-  # scored a Yahtzee yet, in which case it returns 0.
+  # Returns 100 more than the Yahtzee bonus score unless the player has
+  # not scored a Yahtzee yet, in which case it returns 0. Player defaults to
+  # current player.
+  # @param player_num [Integer]
   # @return [Integer]
-  def yahtzee_bonus
-    if (player_score(:yahtzee) || 0) >= 50 &&
-       @dice.combos[:yahtzee] == 50
-      player_score(:yahtzee) + 100
+  def yahtzee_bonus(player_num = @current_player)
+    if (player_score(:yahtzee, player_num) || 0) >= 50 &&
+       @dice_set.score_for(:yahtzee) == 50
+      player_score(:yahtzee, player_num) + 100
     else
       0
     end
@@ -364,6 +399,14 @@ class ScoreSheet
       2
     end
   end
+
+  # Returns the upper total for the specified player, or the current player
+  # if no argument is given.
+  # @param player_num [Integer]
+  # @return [Integer]
+  def upper_total(player_num = @current_player)
+    @scores[player_num].values_at(*UPPER_FIELDS_WITH_BONUS).compact.sum
+  end
   
   # Returns the grand total for the specified player, or the current player
   # if no argument is given.
@@ -372,7 +415,6 @@ class ScoreSheet
   def grand_total(player_num = @current_player)
     player_score(:upper_total, player_num) +
       player_score(:lower_total, player_num) +
-      player_score(:upper_bonus, player_num) +
       player_score(:yahtzee_bonus, player_num)
   end
 
