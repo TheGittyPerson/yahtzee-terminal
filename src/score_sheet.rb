@@ -6,6 +6,10 @@ require_relative "valid_fields"
 
 using Rainbow
 
+# @todo
+#   - Joker rules
+#   - Upper bonus progress + message
+
 # Controls all score logic and calculation, and does most of the directing 
 # for the game.
 class ScoreSheet
@@ -149,10 +153,15 @@ class ScoreSheet
     )
     update_score(selected_field, score_earned)
 
-    if all_fields_filled? # for current player
+    if upper_section_filled? # for current player
       update_score :upper_total, upper_total
+      update_score :upper_bonus, upper_bonus
+    end
+    if lower_section_filled? # for current player
       update_score :lower_total, lower_total
       update_score :yahtzee_bonus, yahtzee_bonus
+    end
+    if all_fields_filled? # for current player
       update_score :grand_total, grand_total
     end
   end
