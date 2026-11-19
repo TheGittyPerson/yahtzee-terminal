@@ -67,7 +67,8 @@ class ScoreSheet
 
     @scores = STARTING_SCORES.dup
     @starting_player = 1
-    @current_player = @starting_player
+    # Note
+    @current_player = 1
     @showing_possible_scores = false
 
     @selected_section_pos = [0, 0]
@@ -142,18 +143,18 @@ class ScoreSheet
   def enter_combo
     score_earned = @dice_set.score_for(selected_field)
     @yahtzee.add_message(
-      "Player #{@current_player} played #{selected_field.to_s.upcase.bold} " \
+      "Player #{@current_player} ".color(current_player_color) +
+      "played #{selected_field.to_s.gsub('_', ' ').upcase.bold} " \
       "for #{score_earned.to_s.bold} points."
     )
     update_score(selected_field, score_earned)
 
-    if all_fields_filled?
+    if all_fields_filled? # for current player
       update_score :upper_total, upper_total
       update_score :lower_total, lower_total
       update_score :yahtzee_bonus, yahtzee_bonus
       update_score :grand_total, grand_total
     end
-    @yahtzee.finish_game if all_fields_filled?(1) && all_fields_filled?(2)
   end
 
   def next_player
@@ -161,7 +162,8 @@ class ScoreSheet
     @dice_set.reset
 
     @yahtzee.add_message(
-      "Player #{@current_player}'s".color(current_player_color) + " turn!"
+      "\nPlayer #{@current_player}'s ".bold.color(current_player_color) +
+      "turn!"
     )
     select_closest_unfilled_field
   end
@@ -237,7 +239,6 @@ class ScoreSheet
 
   # A string of the scoresheet with all possible scores filled in for the
   # current player.
-  # @todo Show upper bonus possible score. also yahtzee bonus
   # @return [String]
   def fill_possible_scores(temp_sheet)
     if @yahtzee.turn_started?
@@ -466,10 +467,18 @@ class ScoreSheet
     @current_player == 1 ? :red : :blue
   end
 
-  # Restores sheet to initial state.
+  # Checks if all fields are filled for both players.
+  # @return [Boolean]
+  def game_over?
+    all_fields_filled?(1) && all_fields_filled?(2)
+  end
+
+  # Restores sheet to initial state (except for the starting player, who
+  # must be different from the last starting player).
   def reset
     @scores = STARTING_SCORES.dup
-    @starting_player = 1
+    @starting_player = @starting_player == 1 ? 2 : 1
+    # Because we need to do +next_player+ at the start
     @current_player = @starting_player
     @showing_possible_scores = false
 

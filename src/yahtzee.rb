@@ -47,14 +47,22 @@ class Yahtzee
       else
         case char&.downcase
         when " "
+          clear_messages
           @dice_set.roll
         when "1", "2", "3", "4", "5"
           @dice_set.dice_set[char.to_i - 1].toggle_keep
         when "\r"
           next unless @dice_set.turn_started?
+          clear_messages
+
           @sheet.enter_combo
-          redraw_screen
-          @sheet.next_player
+
+          if @sheet.game_over?
+            finish_game
+          else
+            redraw_screen
+            @sheet.next_player
+          end
         when "r"
           add_message "Are you sure you want to restart the game?"
           add_message "Press Y to confirm.".bold
@@ -74,7 +82,7 @@ class Yahtzee
 
 
   def header
-    out = <<~HEADER
+    out = <<~HEADER # Keep the extra spaces before the title line.
 
              \e[1m* —— TERMINAL YAHTZEE —— *\e[0m
 
@@ -96,7 +104,6 @@ class Yahtzee
   end
 
   # Basically draws a "frame".
-  # @todo Add option to not clear messages
   def redraw_screen
     $stdout.clear_screen
     puts header
@@ -104,6 +111,10 @@ class Yahtzee
     puts @dice_set
     puts
     puts @messages.join("\n")
+  end
+
+  # Clear messages from list.
+  def clear_messages
     @messages.clear
   end
 
@@ -111,29 +122,34 @@ class Yahtzee
   def new_game
     @sheet.reset
     @dice_set.reset
-    add_message(
-      "Player #{@sheet.current_player}'s".color(@sheet.current_player_color) +
-      " turn!"
-    )
 
+    clear_messages
+    @sheet.next_player
     redraw_screen
   end
 
   # Display final scores and winner, then ask if the players want to play again.
   def finish_game
-    add_message "Game over!"
+    add_message "\nGame over! [Press any key to continue]"
+    redraw_screen
+
+    $stdin.getch
+
+    clear_messages
+
     add_message(
-      "FINAL SCORES: #{@sheet.grand_total(1)} - #{@sheet.grand_total(2)}"
+      "FINAL SCORES: #{@sheet.grand_total(1).to_s.bold.red} " \
+      "- #{@sheet.grand_total(2).to_s.bold.blue}\n"
     )
     winner = @sheet.winner
     if winner.nil?
       add_message "It's a tie! 🤝"
     else
-      add_message "Player #{winner} wins! 👑"
+      add_message "Player #{winner} wins! 👑".bold
+                                            .color(winner == 1 ? :red : :blue)
     end
-    redraw_screen
 
-    add_message "Play again?"
+    add_message "\nPlay again?"
     add_message "Press Y to confirm.".bold
     redraw_screen
 
