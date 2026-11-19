@@ -135,46 +135,6 @@ class ScoreSheet
     p dest_x, dest_y
   end
 
-  # Get score for specified player, defaults to current player.
-  # @param field [Symbol]
-  # @param player_num [Integer]
-  # @return [Integer]
-  def player_score(field, player_num = @current_player)
-    unless VALID_FIELDS.include? field
-      raise ArgumentError, "Invalid field: #{field.inspect}"
-    end
-    @scores[player_num][field]
-  end
-
-  # Whether the field at the given coordinates are unfilled for the given
-  # player and available to select. Returns false for out-of-range coords.
-  # @param x [Integer]
-  # @param y [Integer]
-  # @param player [Integer]
-  def field_avail_at_pos?(x = selected_x, y = selected_y,
-                          player = @current_player)
-    unless (1..2).include?(player)
-      raise ArgumentError, "Invalid player number: #{player.inspect}"
-    end
-
-    field_name = GRID_ARRANGEMENT[y][x]
-    field_name && @scores[player][field_name].nil?
-  end
-
-  # Set a score for the specified player, defaults to current player.
-  # @param field [Symbol]
-  # @param player_num [Integer]
-  # @param value [Integer]
-  def set_player_score(field, value, player_num = @current_player)
-    unless VALID_FIELDS.include? field
-      raise ArgumentError, "Invalid field: #{field.inspect}"
-    end
-    unless value.is_a? Integer
-      raise ArgumentError, "Expected Integer for value, got #{value.class}"
-    end
-    @scores[player_num][field] = value
-  end
-
   # Should be called when the user presses Enter.
   # Rejects combos already filled and adds a message to the +Yahtzee.messages+
   # array saying so (this shouldn't happen though, since the navigation system
@@ -187,6 +147,12 @@ class ScoreSheet
     )
     update_score(selected_field, score_earned)
 
+    if all_fields_filled?
+      update_score :upper_total, upper_total
+      update_score :lower_total, lower_total
+      update_score :yahtzee_bonus, yahtzee_bonus
+      update_score :grand_total, grand_total
+    end
     @yahtzee.finish_game if all_fields_filled?(1) && all_fields_filled?(2)
   end
 
@@ -211,7 +177,7 @@ class ScoreSheet
 
     found = (neighbors + all_coords).find do |y, x|
       combo = GRID_ARRANGEMENT[y][x]
-      combo && player_score(combo).nil?
+      combo && get_score(combo).nil?
     end
 
     self.selected_y, self.selected_x = found if found
@@ -323,6 +289,46 @@ class ScoreSheet
   # ========================================================================
   # ========================================================================
 
+  # Get score for specified player, defaults to current player.
+  # @param field [Symbol]
+  # @param player_num [Integer]
+  # @return [Integer]
+  def get_score(field, player_num = @current_player)
+    unless VALID_FIELDS.include? field
+      raise ArgumentError, "Invalid field: #{field.inspect}"
+    end
+    @scores[player_num][field]
+  end
+
+  # Whether the field at the given coordinates are unfilled for the given
+  # player and available to select. Returns false for out-of-range coords.
+  # @param x [Integer]
+  # @param y [Integer]
+  # @param player [Integer]
+  def field_avail_at_pos?(x = selected_x, y = selected_y,
+                          player = @current_player)
+    unless (1..2).include?(player)
+      raise ArgumentError, "Invalid player number: #{player.inspect}"
+    end
+
+    field_name = GRID_ARRANGEMENT[y][x]
+    field_name && @scores[player][field_name].nil?
+  end
+
+  # Set a score for the specified player, defaults to current player.
+  # @param field [Symbol]
+  # @param player_num [Integer]
+  # @param value [Integer]
+  def set_player_score(field, value, player_num = @current_player)
+    unless VALID_FIELDS.include? field
+      raise ArgumentError, "Invalid field: #{field.inspect}"
+    end
+    unless value.is_a? Integer
+      raise ArgumentError, "Expected Integer for value, got #{value.class}"
+    end
+    @scores[player_num][field] = value
+  end
+
   # Number of rows (= max y pos + 1).
   # @return [Integer]
   def rows
@@ -382,9 +388,9 @@ class ScoreSheet
   # @param player_num [Integer]
   # @return [Integer]
   def yahtzee_bonus(player_num = @current_player)
-    if (player_score(:yahtzee, player_num) || 0) >= 50 &&
+    if (get_score(:yahtzee, player_num) || 0) >= 50 &&
        @dice_set.score_for(:yahtzee) == 50
-      player_score(:yahtzee, player_num) + 100
+      get_score(:yahtzee, player_num) + 100
     else
       0
     end
@@ -407,15 +413,30 @@ class ScoreSheet
   def upper_total(player_num = @current_player)
     @scores[player_num].values_at(*UPPER_FIELDS_WITH_BONUS).compact.sum
   end
+
+  # Returns the lower total for the specified player, or the current player
+  # if no argument is given.
+  # @param player_num [Integer]
+  # @return [Integer]
+  def lower_total(player_num = @current_player)
+    @scores[player_num].values_at(*LOWER_FIELDS).compact.sum
+  end
   
   # Returns the grand total for the specified player, or the current player
   # if no argument is given.
   # @param player_num [Integer]
   # @return [Integer]
   def grand_total(player_num = @current_player)
-    player_score(:upper_total, player_num) +
-      player_score(:lower_total, player_num) +
-      player_score(:yahtzee_bonus, player_num)
+    if get_score(:upper_total, player_num).nil?
+      raise "Upper total not calculated yet for player #{player_num}"
+    end
+    if get_score(:lower_total, player_num).nil?
+      raise "Lower total not calculated yet for player #{player_num}"
+    end
+
+    get_score(:upper_total, player_num) +
+      get_score(:lower_total, player_num) +
+      get_score(:yahtzee_bonus, player_num)
   end
 
   # Player num defaults to current player.

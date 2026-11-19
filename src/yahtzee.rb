@@ -133,8 +133,8 @@ class Yahtzee
     end
     redraw_screen
 
-    @yahtzee.add_message "Play again?"
-    @yahtzee.add_message "Press Y to confirm.".bold
+    add_message "Play again?"
+    add_message "Press Y to confirm.".bold
     redraw_screen
 
     char = $stdin.getch&.downcase
