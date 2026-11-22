@@ -6,9 +6,6 @@ require_relative "valid_fields"
 
 using Rainbow
 
-# @todo
-#   - Joker rules
-
 # Controls all the score logic and calculations, and does most of the directing
 # for the game.
 class ScoreSheet
@@ -64,7 +61,6 @@ class ScoreSheet
     }
   }.freeze
 
-  attr_accessor :showing_possible_scores
   attr_reader :current_player, :starting_player
 
   # @param [Yahtzee]
@@ -74,9 +70,7 @@ class ScoreSheet
 
     @scores = STARTING_SCORES.dup
     @starting_player = 1
-    # Note
     @current_player = 1
-    @showing_possible_scores = false
 
     @selected_section_pos = [0, 0]
   end
@@ -156,13 +150,13 @@ class ScoreSheet
     )
     update_score(selected_field, score_earned)
 
-    upper_bonus_was_unfilled = get_score(:upper_bonus).nil?
-    update_score :upper_bonus, upper_bonus
+    upper_bonus_was_unfilled = unfilled?(:upper_bonus)
+    update_score :upper_bonus, calculate_upper_bonus
     if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
-      @yahtzee.add_message "You got a 35 point bonus!"
+      @yahtzee.add_message "You got a bonus of 35 points!"
     end
 
-    update_score :yahtzee_bonus, yahtzee_bonus
+    update_score :yahtzee_bonus, calculate_yahtzee_bonus
 
     # For current player
     update_score :upper_total, upper_total_with_bonus if upper_section_filled?
@@ -178,7 +172,7 @@ class ScoreSheet
       "\nPlayer #{@current_player}'s ".bold.color(current_player_color) +
       "turn!"
     )
-    select_closest_unfilled_field unless get_score(selected_field).nil?
+    select_closest_unfilled_field unless unfilled? selected_field
   end
 
   # For the current player
@@ -193,7 +187,7 @@ class ScoreSheet
 
     found = (neighbors + all_coords).find do |y, x|
       combo = GRID_ARRANGEMENT[y][x]
-      combo && get_score(combo).nil?
+      combo && unfilled?(combo)
     end
 
     self.selected_y, self.selected_x = found if found
@@ -259,7 +253,8 @@ class ScoreSheet
   # @return [String]
   def fill_possible_scores(temp_sheet)
     if @yahtzee.turn_started?
-      bonuses = { upper_bonus: upper_bonus, yahtzee_bonus: yahtzee_bonus }
+      bonuses = { upper_bonus: calculate_upper_bonus,
+                  yahtzee_bonus: calculate_yahtzee_bonus }
       @dice_set.combos.merge(bonuses).each_pair do |key, value|
         temp_sheet = fill_possible(temp_sheet, @current_player, key, value)
       end
@@ -339,6 +334,7 @@ class ScoreSheet
 
   # ========================================================================
   # ========================================================================
+  # ========================================================================
 
   # Get score for specified player, defaults to current player.
   # @param field [Symbol]
@@ -355,15 +351,15 @@ class ScoreSheet
   # player and available to select. Returns false for out-of-range coords.
   # @param x [Integer]
   # @param y [Integer]
-  # @param player [Integer]
+  # @param player_num [Integer]
   def field_avail_at_pos?(x = selected_x, y = selected_y,
-                          player = @current_player)
-    unless (1..2).include?(player)
-      raise ArgumentError, "Invalid player number: #{player.inspect}"
+                          player_num = @current_player)
+    unless (1..2).include?(player_num)
+      raise ArgumentError, "Invalid player number: #{player_num.inspect}"
     end
 
     field_name = GRID_ARRANGEMENT[y][x]
-    field_name && @scores[player][field_name].nil?
+    field_name && unfilled?(field_name, player_num)
   end
 
   # Set a score for the specified player, defaults to current player.
@@ -423,9 +419,10 @@ class ScoreSheet
     @selected_section_pos[1] = val
   end
 
+  # Calculates upper bonus.
   # @param player_num [Integer]
   # @return [Integer]
-  def upper_bonus(player_num = @current_player)
+  def calculate_upper_bonus(player_num = @current_player)
     if upper_total_without_bonus(player_num) >= 63
       35
     else
@@ -433,15 +430,16 @@ class ScoreSheet
     end
   end
 
+  # Redetermines and returns the new Yahtzee bonus.
   # Returns 100 more than the Yahtzee bonus score unless the player has
   # not scored a Yahtzee yet, or if the current dice haven't rolled Yahtzee, in
   # which case it returns 0. Player defaults to current player.
   # @param player_num [Integer]
   # @return [Integer]
-  def yahtzee_bonus(player_num = @current_player)
-    if (get_score(:yahtzee, player_num) || 0) >= 50 &&
+  def calculate_yahtzee_bonus(player_num = @current_player)
+    if (get_score(:yahtzee, player_num) || 0) == 50 &&
        @dice_set.score_for(:yahtzee) == 50
-      get_score(:yahtzee, player_num) + 100
+      get_score(:yahtzee_bonus, player_num) + 100
     else
       0
     end
@@ -486,11 +484,14 @@ class ScoreSheet
   # @param player_num [Integer]
   # @return [Integer]
   def grand_total(player_num = @current_player)
-    if get_score(:upper_total, player_num).nil?
+    if unfilled?(:upper_total, player_num)
       raise "Upper total not calculated yet for player #{player_num}"
     end
-    if get_score(:lower_total, player_num).nil?
+    if unfilled?(:lower_total, player_num)
       raise "Lower total not calculated yet for player #{player_num}"
+    end
+    if unfilled?(:yahtzee_bonus, player_num)
+      raise "Yahtzee bonus not calculated yet for player #{player_num}"
     end
 
     get_score(:upper_total, player_num) +
@@ -528,6 +529,26 @@ class ScoreSheet
     @current_player == 1 ? :red : :blue
   end
 
+  # Player num defaults to current player.
+  # @param player_num [Integer]
+  # @return [Boolean]
+  def unfilled?(field, player_num = @current_player)
+    unless VALID_FIELDS.include? field
+      raise ArgumentError, "Invalid field: #{field.inspect}"
+    end
+    get_score(field, player_num).nil?
+  end
+
+  # Player num defaults to current player.
+  # @param player_num [Integer]
+  # @return [Boolean]
+  def filled?(field, player_num = @current_player)
+    unless VALID_FIELDS.include? field
+      raise ArgumentError, "Invalid field: #{field.inspect}"
+    end
+    !get_score(field, player_num).nil?
+  end
+
   # Checks if all fields are filled for both players.
   # @return [Boolean]
   def game_over?
@@ -539,9 +560,7 @@ class ScoreSheet
   def reset
     @scores = STARTING_SCORES.dup
     @starting_player = @starting_player == 1 ? 2 : 1
-    # Because we need to do +next_player+ at the start
     @current_player = @starting_player
-    @showing_possible_scores = false
 
     @selected_section_pos = [0, 0]
   end

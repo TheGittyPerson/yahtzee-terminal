@@ -54,7 +54,7 @@ class Yahtzee
           clear_messages
           @dice_set.roll
         when "1", "2", "3", "4", "5"
-          @dice_set.dice_set[char.to_i - 1].toggle_keep
+          @dice_set.dice[char.to_i - 1].toggle_keep
         when "\r"
           next unless @dice_set.turn_started?
           clear_messages
@@ -91,7 +91,7 @@ class Yahtzee
 
       SPACE to roll dice, NUMBERS 1-5 to select/deselect dice,
       ARROWS to navigate scoresheet, ENTER to confirm combo,
-      Q to quit.
+      R to restart, Q to quit.
 
     HEADER
     out.win_center
