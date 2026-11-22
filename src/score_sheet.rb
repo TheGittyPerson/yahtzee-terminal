@@ -148,7 +148,7 @@ class ScoreSheet
   # array saying so (this shouldn't happen though, since the navigation system
   # should skip filled fields, but just in case).
   def enter_combo
-    score_earned = @dice_set.score_for(selected_field)
+    score_earned = @dice_set.score_for selected_field
     @yahtzee.add_message(
       "Player #{@current_player} ".color(current_player_color) +
       "played #{selected_field.to_s.gsub('_', ' ').upcase.bold} " \
@@ -156,21 +156,18 @@ class ScoreSheet
     )
     update_score(selected_field, score_earned)
 
-    if upper_section_filled? # for current player
-      upper_bonus_was_unfilled = get_score(:upper_bonus).nil?
-      update_score :upper_total, upper_total_with_bonus
-      update_score :upper_bonus, upper_bonus
-      if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
-        @yahtzee.add_message "You got a 35 point bonus!"
-      end
+    upper_bonus_was_unfilled = get_score(:upper_bonus).nil?
+    update_score :upper_bonus, upper_bonus
+    if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
+      @yahtzee.add_message "You got a 35 point bonus!"
     end
-    if lower_section_filled? # for current player
-      update_score :lower_total, lower_total
-      update_score :yahtzee_bonus, yahtzee_bonus
-    end
-    if all_fields_filled? # for current player
-      update_score :grand_total, grand_total
-    end
+
+    update_score :yahtzee_bonus, yahtzee_bonus
+
+    # For current player
+    update_score :upper_total, upper_total_with_bonus if upper_section_filled?
+    update_score :lower_total, lower_total if lower_section_filled?
+    update_score :grand_total, grand_total if all_fields_filled?
   end
 
   def next_player
@@ -287,38 +284,57 @@ class ScoreSheet
   # Set +remove_remaining_placeholders+ to false when using in #possible_scores
   # @return [String]
   def to_s
-    temp_sheet = sheet_template
+    sheet = sheet_template
 
     @scores.each_pair do |player, scores|
       scores.each_pair do |key, value|
-        next if value.nil?
-        temp_sheet = fill_field(temp_sheet, player, key, value)
+        # Filling of bonus scores are to be handles in +fill_bonus_fields+
+        next if value.nil? || %i[upper_bonus yahtzee_bonus].include?(key)
+        sheet = fill_field(sheet, player, key, value)
       end
     end
-    temp_sheet = fill_upper_bonus_progress(temp_sheet)
-    temp_sheet = if @yahtzee.turn_started?
-                   fill_possible_scores(temp_sheet)
-                 else
-                   temp_sheet.gsub(/%[1-2][a-zA-Z0-9]-/, "    ")
-                             .gsub(/%[1-2][a-zA-Z0-9]/, "   ")
-                 end
-    temp_sheet = highlight_selection(temp_sheet) if @yahtzee.turn_started?
-    temp_sheet.gsub("P.1", "\e[1m\e[31mP.1\e[0m")
-              .gsub("P.2", "\e[1m\e[34mP.2\e[0m")
-              .gsub(/%[1-2][a-zA-Z0-9]-/, "    ")
-              .gsub(/%[1-2][a-zA-Z0-9]/, "   ")
+
+    sheet = fill_upper_bonus_progress(sheet)
+    sheet = fill_bonus_fields(sheet)
+
+    sheet = if @yahtzee.turn_started?
+              fill_possible_scores(sheet)
+            else
+              sheet.gsub(/%[1-2][a-zA-Z0-9]-/, "    ")
+                   .gsub(/%[1-2][a-zA-Z0-9]/, "   ")
+            end
+    sheet = highlight_selection(sheet) if @yahtzee.turn_started?
+    sheet.gsub("P.1", "\e[1m\e[31mP.1\e[0m")
+         .gsub("P.2", "\e[1m\e[34mP.2\e[0m")
+         .gsub(/%[1-2][a-zA-Z0-9]-/, "    ")
+         .gsub(/%[1-2][a-zA-Z0-9]/, "   ")
   end
 
   # Fills for both players.
   # @param sheet [String]
   # @return [String]
   def fill_upper_bonus_progress(sheet)
-    fill_field(
-      fill_field(
-        sheet, 1, :upper_bonus_progress, upper_total_without_bonus(1)
-      ),
-      2, :upper_bonus_progress, upper_total_without_bonus(2)
-    )
+    2.times do |i|
+      sheet = fill_field(
+        sheet, i + 1, :upper_bonus_progress, upper_total_without_bonus(i + 1)
+      )
+    end
+    sheet
+  end
+
+  # Fills for both players.
+  # @param sheet [String]
+  # @return [String]
+  def fill_bonus_fields(sheet)
+    2.times do |i|
+      if (val = get_score(:upper_bonus, i + 1)) != 0 || upper_section_filled?
+        sheet = fill_field(sheet, i + 1, :upper_bonus, val)
+      end
+      if (val = get_score(:yahtzee_bonus, i + 1)) != 0 || lower_section_filled?
+        sheet = fill_field(sheet, i + 1, :yahtzee_bonus, val)
+      end
+    end
+    sheet
   end
 
   # ========================================================================
@@ -418,8 +434,8 @@ class ScoreSheet
   end
 
   # Returns 100 more than the Yahtzee bonus score unless the player has
-  # not scored a Yahtzee yet, in which case it returns 0. Player defaults to
-  # current player.
+  # not scored a Yahtzee yet, or if the current dice haven't rolled Yahtzee, in
+  # which case it returns 0. Player defaults to current player.
   # @param player_num [Integer]
   # @return [Integer]
   def yahtzee_bonus(player_num = @current_player)
@@ -482,6 +498,7 @@ class ScoreSheet
       get_score(:yahtzee_bonus, player_num)
   end
 
+  # Checks that none of the upper fields (excluding the upper bonus) are +nil+.
   # Player num defaults to current player.
   # @param player_num [Integer]
   # @return [Boolean]
@@ -489,6 +506,8 @@ class ScoreSheet
     !@scores[player_num].values_at(*UPPER_FIELDS_WITHOUT_BONUS).include?(nil)
   end
 
+  # Checks that none of the upper fields are +nil+. Yahtzee bonus field is
+  # not considered part of the lower section.
   # Player num defaults to current player.
   # @param player_num [Integer]
   # @return [Boolean]
