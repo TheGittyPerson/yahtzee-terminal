@@ -8,6 +8,8 @@ require_relative "score_sheet"
 
 using Rainbow
 
+# @todo Help game instructions (keep header)
+
 # Main class for the Yahtzee game.
 class Yahtzee
   attr_accessor :dice_set, :sheet
@@ -30,6 +32,8 @@ class Yahtzee
         rescue StandardError
           ""
         end
+        
+        puts next_chars
 
         next unless @dice_set.turn_started?
 
@@ -64,15 +68,14 @@ class Yahtzee
             @sheet.next_player
           end
         when "r"
-          add_message "Are you sure you want to restart the game?"
+          add_message "\nAre you sure you want to restart the game?"
           add_message "Press Y to confirm.".bold
           redraw_screen
 
           char = $stdin.getch&.downcase
           new_game if char == "y"
         when "q"
-          puts "\nExiting..."
-          return
+          quit
         end
       end
 
@@ -150,16 +153,20 @@ class Yahtzee
     end
 
     add_message "\nPlay again?"
-    add_message "Press Y to confirm.".bold
+    add_message "Press any key to confirm, Q to exit.".bold
     redraw_screen
 
     char = $stdin.getch&.downcase
-    if char == "y"
-      new_game
+    if char == "q"
+      quit
     else
-      puts "\nExiting..."
-      exit
+      new_game
     end
+  end
+
+  def quit
+    puts "\nExiting..."
+    exit
   end
 end
 

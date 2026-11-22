@@ -8,17 +8,16 @@ using Rainbow
 
 # @todo
 #   - Joker rules
-#   - Upper bonus progress + message
 
-# Controls all score logic and calculation, and does most of the directing 
+# Controls all the score logic and calculations, and does most of the directing
 # for the game.
 class ScoreSheet
   PLACEHOLDER_MAPPING = { # For filling in fields
     aces: "1", twos: "2", threes: "3", fours: "4", fives: "5", sixes: "6",
     three_of_a_kind: "k", four_of_a_kind: "K", full_house: "h",
     small_straight: "s", large_straight: "S", yahtzee: "y", chance: "c",
-    upper_bonus: "b", upper_total: "t", lower_total: "T", yahtzee_bonus: "B-",
-    grand_total: "g-"
+    upper_bonus: "b", upper_bonus_progress: "p", upper_total: "t",
+    lower_total: "T", yahtzee_bonus: "B-", grand_total: "g-"
   }.freeze
   GRID_ARRANGEMENT = [ # For navigating the sheet
     %i[aces three_of_a_kind],
@@ -29,21 +28,25 @@ class ScoreSheet
     %i[sixes yahtzee],
     [nil, :chance]
   ].freeze
+  
+  upper_sect_width = 18
+  lower_sect_width = 12
   LABEL_MAPPING = { # For highlighting selected sections
-    aces: "ACES              ",
-    twos: "TWOS              ",
-    threes: "THREES            ",
-    fours: "FOURS             ",
-    fives: "FIVES             ",
-    sixes: "SIXES             ",
-    three_of_a_kind: "3 OF A KIND ",
-    four_of_a_kind: "4 OF A KIND ",
-    full_house: "FULL HOUSE  ",
-    small_straight: "SMALL STR8  ",
-    large_straight: "LARGE STR8  ",
-    yahtzee: "YAHTZEE     ",
-    chance: "CHANCE      "
+    aces: "ACES".ljust(upper_sect_width),
+    twos: "TWOS".ljust(upper_sect_width),
+    threes: "THREES".ljust(upper_sect_width),
+    fours: "FOURS".ljust(upper_sect_width),
+    fives: "FIVES".ljust(upper_sect_width),
+    sixes: "SIXES".ljust(upper_sect_width),
+    three_of_a_kind: "3 OF A KIND".ljust(lower_sect_width),
+    four_of_a_kind: "4 OF A KIND".ljust(lower_sect_width),
+    full_house: "FULL HOUSE".ljust(lower_sect_width),
+    small_straight: "SMALL STR8".ljust(lower_sect_width),
+    large_straight: "LARGE STR8".ljust(lower_sect_width),
+    yahtzee: "YAHTZEE".ljust(lower_sect_width),
+    chance: "CHANCE".ljust(lower_sect_width)
   }.freeze
+
   STARTING_SCORES = { # For initializing scores
     1 => {
       aces: nil, twos: nil, threes: nil, fours: nil, fives: nil, sixes: nil,
@@ -95,7 +98,7 @@ class ScoreSheet
       ├────────────────────┼─────┼─────┤ ├──────────────┼─────┼─────┤
       │ SIXES              │ %16 │ %26 │ │ YAHTZEE      │ %1y │ %2y │
       ├────────────────────┼─────┼─────┤ ├──────────────┼─────┼─────┤
-      │ BONUS (if sum ≥63) │ %1b │ %2b │ │ CHANCE       │ %1c │ %2c │
+      │ BONUS (%1p|%2p)/63 │ %1b │ %2b │ │ CHANCE       │ %1c │ %2c │
       ├────────────────────┼─────┼─────┤ ├──────────────┼─────┼─────┤
       │ TOTAL              │ %1t │ %2t │ │ TOTAL        │ %1T │ %2T │
       ╰────────────────────┴─────┴─────╯ ╰──────────────┴─────┴─────╯
@@ -154,8 +157,12 @@ class ScoreSheet
     update_score(selected_field, score_earned)
 
     if upper_section_filled? # for current player
-      update_score :upper_total, upper_total
+      upper_bonus_was_unfilled = get_score(:upper_bonus).nil?
+      update_score :upper_total, upper_total_with_bonus
       update_score :upper_bonus, upper_bonus
+      if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
+        @yahtzee.add_message "You got a 35 point bonus!"
+      end
     end
     if lower_section_filled? # for current player
       update_score :lower_total, lower_total
@@ -174,9 +181,10 @@ class ScoreSheet
       "\nPlayer #{@current_player}'s ".bold.color(current_player_color) +
       "turn!"
     )
-    select_closest_unfilled_field
+    select_closest_unfilled_field unless get_score(selected_field).nil?
   end
 
+  # For the current player
   def select_closest_unfilled_field
     neighbors = [
       [(selected_y + 1) % rows, selected_x],
@@ -206,21 +214,24 @@ class ScoreSheet
   end
 
   # Fill a field in the +sheet_template+ with a value and return the resulting
-  # string.
+  # string. Fills as actual, confirmed value.
   # @param player_num [Integer]
   # @param field [Symbol]
   # @param value [Integer]
   # @return [String]
   def fill_field(sheet_template, player_num, field, value)
+    unless VALID_FIELDS.include? field
+      raise ArgumentError, "Invalid field: #{field.inspect}"
+    end
+
     sym = PLACEHOLDER_MAPPING[field]
     placeholder = "%#{player_num}#{sym}"
     sheet_template.gsub(placeholder,
                         value.to_s.rjust(sym[-1] == "-" ? 4 : 3)
-                              .bold.color(player_num == 1 ? :red : :blue))
+                             .bold.color(player_num == 1 ? :red : :blue))
   end
 
-  # Same as +fill_field+, but uses dim text.
-  # Will not replace actual filled scores.
+  # Same as +fill_field+, but uses dim text. Use to preview a possible score.
   # @param sheet_template [String] sheet template.
   # @param player_num [Integer]
   # @param field [Symbol]
@@ -256,8 +267,7 @@ class ScoreSheet
         temp_sheet = fill_possible(temp_sheet, @current_player, key, value)
       end
     end
-    highlight_selection(temp_sheet).gsub(/%[1-2][a-zA-Z0-9]-/, "    ")
-                                   .gsub(/%[1-2][a-zA-Z0-9]/, "   ")
+    temp_sheet
   end
 
   # Should only be called in +fill_possible+, since the user should only be
@@ -285,6 +295,7 @@ class ScoreSheet
         temp_sheet = fill_field(temp_sheet, player, key, value)
       end
     end
+    temp_sheet = fill_upper_bonus_progress(temp_sheet)
     temp_sheet = if @yahtzee.turn_started?
                    fill_possible_scores(temp_sheet)
                  else
@@ -294,6 +305,20 @@ class ScoreSheet
     temp_sheet = highlight_selection(temp_sheet) if @yahtzee.turn_started?
     temp_sheet.gsub("P.1", "\e[1m\e[31mP.1\e[0m")
               .gsub("P.2", "\e[1m\e[34mP.2\e[0m")
+              .gsub(/%[1-2][a-zA-Z0-9]-/, "    ")
+              .gsub(/%[1-2][a-zA-Z0-9]/, "   ")
+  end
+
+  # Fills for both players.
+  # @param sheet [String]
+  # @return [String]
+  def fill_upper_bonus_progress(sheet)
+    fill_field(
+      fill_field(
+        sheet, 1, :upper_bonus_progress, upper_total_without_bonus(1)
+      ),
+      2, :upper_bonus_progress, upper_total_without_bonus(2)
+    )
   end
 
   # ========================================================================
@@ -385,7 +410,7 @@ class ScoreSheet
   # @param player_num [Integer]
   # @return [Integer]
   def upper_bonus(player_num = @current_player)
-    if @scores[player_num].values_at(*UPPER_FIELDS).compact.sum >= 63
+    if upper_total_without_bonus(player_num) >= 63
       35
     else
       0
@@ -420,8 +445,16 @@ class ScoreSheet
   # if no argument is given.
   # @param player_num [Integer]
   # @return [Integer]
-  def upper_total(player_num = @current_player)
+  def upper_total_with_bonus(player_num = @current_player)
     @scores[player_num].values_at(*UPPER_FIELDS_WITH_BONUS).compact.sum
+  end
+
+  # Same as #upper_total_with_bonus, but without adding the bonus. Use to
+  # calculate bonus progress.
+  # @param player_num [Integer]
+  # @return [Integer]
+  def upper_total_without_bonus(player_num = @current_player)
+    @scores[player_num].values_at(*UPPER_FIELDS_WITHOUT_BONUS).compact.sum
   end
 
   # Returns the lower total for the specified player, or the current player
@@ -453,7 +486,7 @@ class ScoreSheet
   # @param player_num [Integer]
   # @return [Boolean]
   def upper_section_filled?(player_num = @current_player)
-    !@scores[player_num].values_at(*UPPER_FIELDS).include?(nil)
+    !@scores[player_num].values_at(*UPPER_FIELDS_WITHOUT_BONUS).include?(nil)
   end
 
   # Player num defaults to current player.
