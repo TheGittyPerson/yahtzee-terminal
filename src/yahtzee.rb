@@ -85,7 +85,11 @@ class Yahtzee
 
           new_game if $stdin.getch&.downcase == "y"
         when "q"
-          quit
+          add_message "\nAre you sure you want to quit?"
+          add_message "Press Y to confirm.".bold
+          redraw_screen
+
+          quit if $stdin.getch&.downcase == "y"
         end
       end
 
@@ -174,7 +178,7 @@ class Yahtzee
   end
 
   def quit
-    puts "\nExiting..."
+    puts "\nBye!"
     exit
   end
 end

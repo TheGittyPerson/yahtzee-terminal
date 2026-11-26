@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rainbow/refinement"
+require "io/console"
 
 require_relative "valid_fields"
 
@@ -68,7 +69,7 @@ class ScoreSheet
     @yahtzee = yahtzee
     @dice_set = yahtzee.dice_set # @type [DiceSet]
 
-    @scores = STARTING_SCORES.dup
+    @scores = Marshal.load(Marshal.dump(STARTING_SCORES)) # Deep copy
     @starting_player = 1
     @current_player = 1
 
@@ -123,7 +124,7 @@ class ScoreSheet
 
   # For the current player.
   def check_and_update_upper_bonus
-    upper_bonus_was_unfilled = unfilled?(:upper_bonus)
+    upper_bonus_was_unfilled = (get_score(:upper_bonus) || 0).zero?
     update_score :upper_bonus, calculate_upper_bonus
     if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
       @yahtzee.add_message "You got a bonus of 35 points!"
@@ -374,7 +375,7 @@ class ScoreSheet
   # @return [Symbol]
   def prompt_joker_selection
     @yahtzee.add_message "\nJOKER: Press a number to select from the " \
-                         "following available options\n"
+                         "following available options"
 
     valid_combos = valid_joker_combos
     raise "This shouldn't be empty" if valid_combos.empty?
@@ -383,6 +384,7 @@ class ScoreSheet
     valid_combos.each_with_index do |combo, i|
       msg += "#{i + 1}) ".bold.color(player_color) +
              "#{combo.to_s.gsub('_', ' ').upcase} "
+      msg += "\n" if i == 2
     end
     @yahtzee.add_message msg
 
@@ -421,7 +423,7 @@ class ScoreSheet
       "as a JOKER for #{score_earned.to_s.bold} points"
     )
     unless calculate_yahtzee_bonus.zero?
-      msg += " (plus the additional) " + "100 ".bold + "points."
+      msg += " (plus the additional " + "100 ".bold + "points)"
     end
 
     @yahtzee.add_message msg
@@ -442,11 +444,7 @@ class ScoreSheet
     
     return [num_sym] if unfilled? num_sym
 
-    out = %i[three_of_a_kind four_of_a_kind].filter { |c| unfilled? c }
-    return out unless out.empty?
-
-    out = %i[full_house small_straight large_straight
-             yahtzee chance].filter { |c| unfilled? c }
+    out = LOWER_FIELDS.filter { |c| unfilled? c }
     return out unless out.empty?
 
     UPPER_FIELDS_WITHOUT_BONUS.filter { |c| unfilled? c }
@@ -690,7 +688,7 @@ class ScoreSheet
   # Restores sheet to initial state (except for the starting player, who
   # must be different from the last starting player).
   def reset
-    @scores = STARTING_SCORES.dup
+    @scores = Marshal.load(Marshal.dump(STARTING_SCORES)) # Deep copy
     @starting_player = @starting_player == 1 ? 2 : 1
     @current_player = @starting_player
 
