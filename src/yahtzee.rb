@@ -8,7 +8,7 @@ require_relative "score_sheet"
 
 using Rainbow
 
-# @todo Help game instructions (keep header)
+# @todo Help game instructions open link in web browser https://www.hasbro.com/common/instruct/yahtzee.pdf
 
 # Main class for the Yahtzee game.
 class Yahtzee
@@ -51,8 +51,20 @@ class Yahtzee
       else
         case char&.downcase
         when " "
+          next if @dice_set.roles_left.zero?
           clear_messages
           @dice_set.roll
+
+          if @dice_set.tally_dice.size == 1 && @sheet.filled?(:yahtzee)
+            @sheet.prompt_yahtzee_bonus
+
+            if @sheet.game_over?
+              finish_game
+            else
+              @sheet.next_player
+            end
+          end
+
         when "1", "2", "3", "4", "5"
           @dice_set.dice[char.to_i - 1].toggle_keep
         when "\r"
@@ -64,7 +76,6 @@ class Yahtzee
           if @sheet.game_over?
             finish_game
           else
-            redraw_screen
             @sheet.next_player
           end
         when "r"
@@ -72,8 +83,7 @@ class Yahtzee
           add_message "Press Y to confirm.".bold
           redraw_screen
 
-          char = $stdin.getch&.downcase
-          new_game if char == "y"
+          new_game if $stdin.getch&.downcase == "y"
         when "q"
           quit
         end
@@ -156,8 +166,7 @@ class Yahtzee
     add_message "Press any key to confirm, Q to exit.".bold
     redraw_screen
 
-    char = $stdin.getch&.downcase
-    if char == "q"
+    if $stdin.getch&.downcase == "q"
       quit
     else
       new_game

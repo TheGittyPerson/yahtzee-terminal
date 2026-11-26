@@ -63,7 +63,7 @@ class ScoreSheet
 
   attr_reader :current_player, :starting_player
 
-  # @param [Yahtzee]
+  # @param yahtzee [Yahtzee]
   def initialize(yahtzee)
     @yahtzee = yahtzee
     @dice_set = yahtzee.dice_set # @type [DiceSet]
@@ -104,6 +104,50 @@ class ScoreSheet
     SHEET
   end
 
+  # Should be called when the user presses Enter.
+  # Rejects combos already filled and adds a message to the +Yahtzee.messages+
+  # array saying so (this shouldn't happen though, since the navigation system
+  # should skip filled fields, but just in case).
+  def enter_combo
+    score_earned = @dice_set.score_for selected_field
+    @yahtzee.add_message(
+      "Player #{@current_player} ".color(player_color) +
+      "played #{selected_field.to_s.gsub('_', ' ').upcase.bold} " \
+      "for #{score_earned.to_s.bold} points."
+    )
+    update_score(selected_field, score_earned)
+
+    check_and_update_upper_bonus
+    check_and_update_totals
+  end
+
+  # For the current player.
+  def check_and_update_upper_bonus
+    upper_bonus_was_unfilled = unfilled?(:upper_bonus)
+    update_score :upper_bonus, calculate_upper_bonus
+    if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
+      @yahtzee.add_message "You got a bonus of 35 points!"
+    end
+  end
+
+  # For the current player.
+  def check_and_update_totals
+    update_score :upper_total, upper_total_with_bonus if upper_section_filled?
+    update_score :lower_total, lower_total if lower_section_filled?
+    update_score :grand_total, grand_total if all_fields_filled?
+  end
+
+  def next_player
+    @current_player = @current_player == 1 ? 2 : 1
+    @dice_set.reset
+
+    @yahtzee.add_message(
+      "\nPlayer #{@current_player}'s ".bold.color(player_color) +
+      "turn!"
+    )
+    select_closest_unfilled_field unless unfilled? selected_field
+  end
+
   # +:up+ and +:down+ will check fields above or below and wraps if no unfilled
   # fields in that direction.
   # +:left+ and +:right+ will traverse the grid like how text wraps on a
@@ -135,44 +179,6 @@ class ScoreSheet
     self.selected_x = dest_x
     self.selected_y = dest_y
     p dest_x, dest_y
-  end
-
-  # Should be called when the user presses Enter.
-  # Rejects combos already filled and adds a message to the +Yahtzee.messages+
-  # array saying so (this shouldn't happen though, since the navigation system
-  # should skip filled fields, but just in case).
-  def enter_combo
-    score_earned = @dice_set.score_for selected_field
-    @yahtzee.add_message(
-      "Player #{@current_player} ".color(current_player_color) +
-      "played #{selected_field.to_s.gsub('_', ' ').upcase.bold} " \
-      "for #{score_earned.to_s.bold} points."
-    )
-    update_score(selected_field, score_earned)
-
-    upper_bonus_was_unfilled = unfilled?(:upper_bonus)
-    update_score :upper_bonus, calculate_upper_bonus
-    if upper_bonus_was_unfilled && get_score(:upper_bonus) == 35
-      @yahtzee.add_message "You got a bonus of 35 points!"
-    end
-
-    update_score :yahtzee_bonus, calculate_yahtzee_bonus
-
-    # For current player
-    update_score :upper_total, upper_total_with_bonus if upper_section_filled?
-    update_score :lower_total, lower_total if lower_section_filled?
-    update_score :grand_total, grand_total if all_fields_filled?
-  end
-
-  def next_player
-    @current_player = @current_player == 1 ? 2 : 1
-    @dice_set.reset
-
-    @yahtzee.add_message(
-      "\nPlayer #{@current_player}'s ".bold.color(current_player_color) +
-      "turn!"
-    )
-    select_closest_unfilled_field unless unfilled? selected_field
   end
 
   # For the current player
@@ -239,7 +245,7 @@ class ScoreSheet
     if selected_field == field
       sheet_template.gsub(
         placeholder, value.to_s.rjust(sym[-1] == "-" ? 4 : 3)
-                          .bold.white.bg(current_player_color)
+                          .bold.white.bg(player_color)
       )
     else
       sheet_template.gsub(
@@ -271,7 +277,7 @@ class ScoreSheet
 
     label = LABEL_MAPPING[selected_field]
 
-    sheet.sub(label, label.bold.white.bg(current_player_color))
+    sheet.sub(label, label.bold.white.bg(player_color))
   end
 
   # Sheet as a string, but no possible scores filled in.
@@ -332,14 +338,129 @@ class ScoreSheet
     sheet
   end
 
-  # ========================================================================
-  # ========================================================================
-  # ========================================================================
+  # =========================================================================
+  # ========================== JOKER FUNCTIONALITY ==========================
+  # =========================================================================
+
+  # Returns whether user chose to do the bonus yahtzee
+  # @return [Boolean]
+  def prompt_yahtzee_bonus
+    raise "Yahtzee hasn't been rolled" unless @dice_set.tally_dice.size == 1
+
+    @yahtzee.add_message "You rolled a bonus Yahtzee!".bold
+    
+    unless calculate_yahtzee_bonus.zero?
+      update_score :yahtzee_bonus, calculate_yahtzee_bonus
+      @yahtzee.add_message(
+        "Player #{@current_player} ".bold.color(player_color) +
+        "got a bonus " + "100 ".bold + "points."
+      )
+    end
+
+    start_and_process_joker
+
+    check_and_update_upper_bonus
+    check_and_update_totals
+  end
+
+  def start_and_process_joker
+    chosen = prompt_joker_selection
+    self.selected_field = chosen
+    @yahtzee.clear_messages
+    raise "For type checker. Will not be raised" if chosen.nil?
+    update_joker_score(chosen)
+  end
+
+  # @return [Symbol]
+  def prompt_joker_selection
+    @yahtzee.add_message "\nJOKER: Press a number to select from the " \
+                         "following available options\n"
+
+    valid_combos = valid_joker_combos
+    raise "This shouldn't be empty" if valid_combos.empty?
+
+    msg = ""
+    valid_combos.each_with_index do |combo, i|
+      msg += "#{i + 1}) ".bold.color(player_color) +
+             "#{combo.to_s.gsub('_', ' ').upcase} "
+    end
+    @yahtzee.add_message msg
+
+    @yahtzee.redraw_screen
+
+    chosen = nil
+    loop do
+      char = $stdin.getch&.downcase
+      if ("1"..valid_combos.length.to_s).include? char
+        chosen = valid_combos[char.to_i - 1]
+        break
+      end
+    end
+
+    raise "There's a mistake in the IF condition above" if chosen.nil?
+    chosen
+  end
+
+  # Updates a score for the current player
+  # @param field_chosen [Symbol]
+  def update_joker_score(field_chosen)
+    unless SELECTABLE_FIELDS.include? field_chosen
+      raise ArgumentError, "Invalid field: #{field_chosen}"
+    end
+    score_earned = case field_chosen
+                   when :full_house then 25
+                   when :small_straight then 30
+                   when :large_straight then 40
+                   else @dice_set.score_for field_chosen
+                   end
+    update_score field_chosen, score_earned
+
+    msg = (
+      "Player #{@current_player} ".color(player_color) +
+      "played #{selected_field.to_s.gsub('_', ' ').upcase.bold} " \
+      "as a JOKER for #{score_earned.to_s.bold} points"
+    )
+    unless calculate_yahtzee_bonus.zero?
+      msg += " (plus the additional) " + "100 ".bold + "points."
+    end
+
+    @yahtzee.add_message msg
+  end
+
+  # Returns an array of valid joker plays for the current player.
+  # @return [Array<Symbol>]
+  def valid_joker_combos
+    number = @dice_set.dice.first.num
+    num_sym = case number
+              when 1 then :aces
+              when 2 then :twos
+              when 3 then :threes
+              when 4 then :fours
+              when 5 then :fives
+              when 6 then :sixes
+              end
+    
+    return [num_sym] if unfilled? num_sym
+
+    out = %i[three_of_a_kind four_of_a_kind].filter { |c| unfilled? c }
+    return out unless out.empty?
+
+    out = %i[full_house small_straight large_straight
+             yahtzee chance].filter { |c| unfilled? c }
+    return out unless out.empty?
+
+    UPPER_FIELDS_WITHOUT_BONUS.filter { |c| unfilled? c }
+  end
+
+  # =========================================================================
+  # =========================================================================
+  # =========================================================================
 
   # Get score for specified player, defaults to current player.
   # @param field [Symbol]
   # @param player_num [Integer]
-  # @return [Integer]
+  # @return [Integer] or nil, if unfilled. But don't add that to the type
+  # hint. The type checker is going to be annoying.
   def get_score(field, player_num = @current_player)
     unless VALID_FIELDS.include? field
       raise ArgumentError, "Invalid field: #{field.inspect}"
@@ -393,6 +514,17 @@ class ScoreSheet
     GRID_ARRANGEMENT[selected_y][selected_x]
   end
 
+  # Changes the selected field by field name.
+  # @param field [Symbol]
+  def selected_field=(field)
+    unless SELECTABLE_FIELDS.include? field
+      raise ArgumentError, "Field unselectable: #{field.inspect}"
+    end
+
+    self.selected_y = GRID_ARRANGEMENT.index { |row| row.include? field }
+    self.selected_x = GRID_ARRANGEMENT[selected_y].index(field)
+  end
+
   # @return [Integer]
   def selected_x
     @selected_section_pos.first
@@ -439,7 +571,7 @@ class ScoreSheet
   def calculate_yahtzee_bonus(player_num = @current_player)
     if (get_score(:yahtzee, player_num) || 0) == 50 &&
        @dice_set.score_for(:yahtzee) == 50
-      get_score(:yahtzee_bonus, player_num) + 100
+      (get_score(:yahtzee_bonus, player_num) || 0) + 100
     else
       0
     end
@@ -523,9 +655,9 @@ class ScoreSheet
     upper_section_filled?(player_num) && lower_section_filled?(player_num)
   end
 
-  # +:red+ or +:blue+
+  # Color of current player, +:red+ or +:blue+.
   # @return [Symbol]
-  def current_player_color
+  def player_color
     @current_player == 1 ? :red : :blue
   end
 

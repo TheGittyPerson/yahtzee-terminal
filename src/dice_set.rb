@@ -55,8 +55,13 @@ class DiceSet
       return
     end
     return if @dice.map(&:kept?).all?
+
     @turn_started = true
-    @dice.each(&:roll)
+    # @dice.each(&:roll)
+    num = rand 1..6
+    @dice.each do |d|
+      d.num = num
+    end
     @roles_left -= 1
     if @roles_left.zero?
       @yahtzee.add_message "Use arrow keys to select a combo and Enter."

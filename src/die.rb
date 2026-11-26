@@ -8,7 +8,7 @@ using Rainbow
 class Die
   include Comparable
 
-  attr_reader :num
+  attr_accessor :num
 
   # @param [Yahtzee]
   def initialize(yahtzee)
