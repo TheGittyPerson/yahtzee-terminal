@@ -1,14 +1,13 @@
 # frozen_string_literal: true
 
-require 'io/console'
+require "rbconfig"
+require "io/console"
 require "rainbow/refinement"
 
 require_relative "dice_set"
 require_relative "score_sheet"
 
 using Rainbow
-
-# @todo Help game instructions open link in web browser https://www.hasbro.com/common/instruct/yahtzee.pdf
 
 # Main class for the Yahtzee game.
 class Yahtzee
@@ -84,6 +83,9 @@ class Yahtzee
           redraw_screen
 
           new_game if $stdin.getch&.downcase == "y"
+        when "h"
+          open_help_in_browser
+          redraw_screen
         when "q"
           add_message "\nAre you sure you want to quit?"
           add_message "Press Y to confirm.".bold
@@ -101,11 +103,11 @@ class Yahtzee
   def header
     out = <<~HEADER # Keep the extra spaces before the title line.
 
-             \e[1m* —— TERMINAL YAHTZEE —— *\e[0m
+             \e[1m* —— 2-PLAYER TERMINAL YAHTZEE —— *\e[0m
 
       SPACE to roll dice, NUMBERS 1-5 to select/deselect dice,
       ARROWS to navigate scoresheet, ENTER to confirm combo,
-      R to restart, Q to quit.
+      R to restart, H to see game instructions, Q to quit.
 
     HEADER
     out.win_center
@@ -175,6 +177,52 @@ class Yahtzee
     else
       new_game
     end
+  end
+
+  # Prompts confirmation before opening link.
+  # Outputs link if OS not supported or if command failed.
+  def open_help_in_browser
+    temp = @messages.dup
+
+    url = "https://www.hasbro.com/common/instruct/yahtzee.pdf"
+    command = case RbConfig::CONFIG["host_os"]
+              when /mswin|mingw|cygwin/
+                ["cmd", "/c", "start", "", url]
+              when /darwin/
+                ["open", url]
+              when /linux|bsd/
+                ["xdg-open", url]
+              end
+
+    clear_messages
+    if command.nil?
+      add_message "Unsupported OS."
+      add_message "Please visit this page manually:"
+      add_message url
+    else
+      add_message "Open official Hasbro rules in browser? Press Y to confirm."
+      redraw_screen
+      if $stdin.getch&.downcase == "y"
+        add_message "Opening..."
+        unless system(*command)
+          clear_messages
+          add_message "\nUnable to open help page in browser."
+          add_message "Please visit this page manually:"
+          add_message url
+        end
+      else
+        redraw_screen
+        @messages = temp.dup
+        return
+      end
+    end
+
+    add_message "\nPress H to return to game."
+    redraw_screen
+    loop do
+      break if $stdin.getch&.downcase == "h"
+    end
+    @messages = temp.dup
   end
 
   def quit
