@@ -119,7 +119,7 @@ class ScoreSheet
     update_score(selected_field, score_earned)
 
     check_and_update_upper_bonus
-    check_and_update_totals
+    check_and_update_totals_and_yahtzee_bonus
   end
 
   # For the current player.
@@ -132,7 +132,11 @@ class ScoreSheet
   end
 
   # For the current player.
-  def check_and_update_totals
+  def check_and_update_totals_and_yahtzee_bonus
+    if upper_section_filled? && lower_section_filled? &&
+       unfilled?(:yahtzee_bonus)
+      update_score :yahtzee_bonus, 0
+    end
     update_score :upper_total, upper_total_with_bonus if upper_section_filled?
     update_score :lower_total, lower_total if lower_section_filled?
     update_score :grand_total, grand_total if all_fields_filled?
@@ -224,9 +228,15 @@ class ScoreSheet
 
     sym = PLACEHOLDER_MAPPING[field]
     placeholder = "%#{player_num}#{sym}"
-    sheet_template.gsub(placeholder,
-                        value.to_s.rjust(sym[-1] == "-" ? 4 : 3)
-                             .bold.color(player_num == 1 ? :red : :blue))
+    if value.nil?
+      sheet_template.gsub(placeholder,
+                          value.to_s.rjust(sym[-1] == "-" ? 4 : 3).black
+                               .bold.color(player_num == 1 ? :red : :blue))
+    else
+      sheet_template.gsub(placeholder,
+                          value.to_s.rjust(sym[-1] == "-" ? 4 : 3)
+                               .bold.white.bg(player_num == 1 ? :red : :blue))
+    end
   end
 
   # Same as +fill_field+, but uses dim text. Use to preview a possible score.
@@ -246,7 +256,7 @@ class ScoreSheet
     if selected_field == field
       sheet_template.gsub(
         placeholder, value.to_s.rjust(sym[-1] == "-" ? 4 : 3)
-                          .bold.white.bg(player_color)
+                          .bold.black.bg(player_num == 1 ? :pink : :lightblue)
       )
     else
       sheet_template.gsub(
