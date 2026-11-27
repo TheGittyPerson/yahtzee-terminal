@@ -78,20 +78,25 @@ class Yahtzee
             @sheet.next_player
           end
         when "r"
-          add_message "\nAre you sure you want to restart the game?"
-          add_message "Press Y to confirm.".bold
-          redraw_screen
+          temp_clear_messages do
+            add_message "\nAre you sure you want to restart the game?"
+            add_message "Press Y to confirm, any other key to cancel.".bold
+            redraw_screen
 
-          new_game if $stdin.getch&.downcase == "y"
+            new_game if $stdin.getch&.downcase == "y"
+          end
         when "h"
-          open_help_in_browser
-          redraw_screen
+          temp_clear_messages do
+            open_help_in_browser
+          end
         when "q"
-          add_message "\nAre you sure you want to quit?"
-          add_message "Press Y to confirm.".bold
-          redraw_screen
-
-          quit if $stdin.getch&.downcase == "y"
+          temp_clear_messages do
+            add_message "\nAre you sure you want to quit?"
+            add_message "Press Y to confirm, any other key to cancel.".bold
+            redraw_screen
+  
+            quit if $stdin.getch&.downcase == "y"
+          end
         end
       end
 
@@ -135,6 +140,15 @@ class Yahtzee
   # Clear messages from list.
   def clear_messages
     @messages.clear
+  end
+
+  # Temporarily clears messages, executes the given block, then restores
+  # original messages.
+  def temp_clear_messages
+    temp = @messages.dup
+    clear_messages
+    yield
+    @messages = temp.dup
   end
 
   # Resets sheet and dice, and adds a message for the current player.
@@ -182,8 +196,6 @@ class Yahtzee
   # Prompts confirmation before opening link.
   # Outputs link if OS not supported or if command failed.
   def open_help_in_browser
-    temp = @messages.dup
-
     url = "https://www.hasbro.com/common/instruct/yahtzee.pdf"
     command = case RbConfig::CONFIG["host_os"]
               when /mswin|mingw|cygwin/
@@ -200,7 +212,8 @@ class Yahtzee
       add_message "Please visit this page manually:"
       add_message url
     else
-      add_message "Open official Hasbro rules in browser? Press Y to confirm."
+      add_message "Open official Hasbro rules in browser? " \
+                  "Press Y to confirm, any other key to cancel."
       redraw_screen
       if $stdin.getch&.downcase == "y"
         add_message "Opening..."
@@ -211,8 +224,6 @@ class Yahtzee
           add_message url
         end
       else
-        redraw_screen
-        @messages = temp.dup
         return
       end
     end
@@ -222,7 +233,6 @@ class Yahtzee
     loop do
       break if $stdin.getch&.downcase == "h"
     end
-    @messages = temp.dup
   end
 
   def quit

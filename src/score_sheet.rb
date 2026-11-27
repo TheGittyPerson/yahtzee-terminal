@@ -371,7 +371,7 @@ class ScoreSheet
     start_and_process_joker
 
     check_and_update_upper_bonus
-    check_and_update_totals
+    check_and_update_totals_and_yahtzee_bonus
   end
 
   def start_and_process_joker
