@@ -229,9 +229,9 @@ class ScoreSheet
 
     sym = PLACEHOLDER_MAPPING[field]
     placeholder = "%#{player_num}#{sym}"
-    if value.nil?
+    if value.nil? || field == :upper_bonus_progress
       sheet_template.gsub(placeholder,
-                          value.to_s.rjust(sym[-1] == "-" ? 4 : 3).black
+                          value.to_s.rjust(sym[-1] == "-" ? 4 : 3)
                                .bold.color(player_num == 1 ? :red : :blue))
     else
       sheet_template.gsub(placeholder,
