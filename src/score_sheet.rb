@@ -146,8 +146,9 @@ class ScoreSheet
     @current_player = @current_player == 1 ? 2 : 1
     @dice_set.reset
 
+    @yahtzee.add_message unless @yahtzee.messages.empty?
     @yahtzee.add_message(
-      "\nPlayer #{@current_player}'s ".bold.color(player_color) +
+      "Player #{@current_player}'s ".bold.color(player_color) +
       "turn!"
     )
     select_closest_unfilled_field unless unfilled? selected_field

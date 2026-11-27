@@ -11,6 +11,7 @@ using Rainbow
 
 # Main class for the Yahtzee game.
 class Yahtzee
+  attr_reader :messages
   attr_accessor :dice_set, :sheet
   attr_writer :started
 
@@ -123,7 +124,7 @@ class Yahtzee
   end
 
   # @param message [Object] Argument is converted to string.
-  def add_message(message)
+  def add_message(message = "")
     @messages << message.to_s
   end
 
